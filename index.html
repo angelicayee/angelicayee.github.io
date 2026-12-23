@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cube Studio | Websites and interactive 3D</title>
+<meta name="description" content="Cube Studio builds websites and interactive 3D for businesses in the US.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;800&display=swap">
+<style>
+:root { --bg: #e6ebee; --ink: #14213d; }
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 400 1.125rem/1.55 "Bricolage Grotesque", system-ui, sans-serif; }
+header, .intro, .work, footer { max-width: 1120px; margin: auto; padding: 24px; }
+header { font-weight: 800; font-size: 1.25rem; }
+.intro { display: grid; grid-template-columns: 1.6fr 1fr; gap: 32px; align-items: end; }
+h1 { font-size: clamp(2.5rem, 7vw, 5.25rem); line-height: 1; letter-spacing: -.03em; font-weight: 800; }
+.intro p { font-size: 1.25rem; }
+canvas { display: block; width: 100%; height: min(68vh, 640px); cursor: pointer; touch-action: pan-y; }
+h2 { font-size: 2.25rem; letter-spacing: -.02em; margin-bottom: 24px; }
+ul { list-style: none; padding: 0; border-top: 3px solid var(--ink); }
+li { display: grid; grid-template-columns: 1fr 1.4fr; gap: 24px; padding: 24px 0; border-bottom: 3px solid var(--ink); }
+li strong { font-size: 1.5rem; line-height: 1.2; }
+footer { padding-block: 48px; }
+@media (max-width: 720px) {
+  .intro, li { grid-template-columns: 1fr; gap: 12px; }
+  canvas { height: 52vh; }
+}
+</style>
+</head>
+<body>
+<header>Cube Studio</header>
+<main>
+  <section class="intro">
+    <h1>Websites with another dimension.</h1>
+    <p>We build websites and interactive 3D for businesses in the US. Move over the cubes, then click them.</p>
+  </section>
+  <canvas id="field" role="img" aria-label="A field of colored cubes that rises and ripples as you move over it"></canvas>
+  <section class="work">
+    <h2>What we build</h2>
+    <ul>
+      <li><strong>Business websites</strong><span>Pages that say what you do, look right on a phone and load quickly.</span></li>
+      <li><strong>Interactive 3D</strong><span>Products and scenes your visitors can turn around and explore.</span></li>
+      <li><strong>Landing pages</strong><span>One focused page for an ad, a launch or an offer.</span></li>
+    </ul>
+  </section>
+</main>
+<footer>Cube Studio</footer>
+<script>
+const canvas = document.getElementById("field");
+const ctx = canvas.getContext("2d");
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const N = 15;
+const lift = Array.from({ length: N * N }, () => 0);
+let W, H, tw, th, ox, oy, mouse = null, ripples = [];
+
+// Fit the drawing to the screen
+function resize() {
+  const d = Math.min(devicePixelRatio || 1, 2);
+  W = canvas.clientWidth; H = canvas.clientHeight;
+  canvas.width = W * d; canvas.height = H * d;
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  tw = Math.min(W / N, (H * 1.45) / N) * 0.96;
+  th = tw / 2;
+  ox = W / 2;
+  oy = (H - N * th) / 2 + th * 0.4;
+}
+
+// Turn a screen point into a grid position
+function toGrid(e) {
+  const r = canvas.getBoundingClientRect();
+  const a = (e.clientX - r.left - ox) / (tw / 2);
+  const b = (e.clientY - r.top - oy) / (th / 2);
+  return { x: (a + b) / 2, y: (b - a) / 2 };
+}
+
+function face(points, color) {
+  ctx.beginPath();
+  points.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+  ctx.closePath();
+  ctx.fillStyle = color; ctx.fill(); ctx.stroke();
+}
+
+// One cube: yellow top, red left side, blue right side
+function cube(gx, gy, h) {
+  const x = ox + (gx - gy) * tw / 2;
+  const y = oy + (gx + gy) * th / 2 - h;
+  const w = tw / 2, t = th / 2, d = h + tw * 0.5;
+  face([[x - w, y + t], [x, y + th], [x, y + th + d], [x - w, y + t + d]], "#ff4b2b");
+  face([[x + w, y + t], [x, y + th], [x, y + th + d], [x + w, y + t + d]], "#1f5eff");
+  face([[x, y], [x + w, y + t], [x, y + th], [x - w, y + t]], "#ffc629");
+}
+
+function draw(now) {
+  const s = now / 1000;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#14213d"; ctx.lineWidth = 1.5; ctx.lineJoin = "round";
+  ripples = ripples.filter(r => s - r.t < 3);
+  for (let gy = 0; gy < N; gy++) for (let gx = 0; gx < N; gx++) {
+    const i = gy * N + gx;
+    let goal = still ? 0.15 : 0.15 + 0.12 * Math.sin(s * 1.4 + gx * 0.5 + gy * 0.35);
+    if (mouse) goal += 1.3 * Math.exp(-((gx + .5 - mouse.x) ** 2 + (gy + .5 - mouse.y) ** 2) / 5);
+    for (const r of ripples) {
+      const age = s - r.t, dist = Math.hypot(gx + .5 - r.x, gy + .5 - r.y);
+      goal += 1.2 * Math.exp(-((dist - age * 8) ** 2) / 2) * (1 - age / 3);
+    }
+    lift[i] += (goal - lift[i]) * 0.14;
+    cube(gx, gy, lift[i] * tw);
+  }
+  requestAnimationFrame(draw);
+}
+
+canvas.addEventListener("pointermove", e => { mouse = toGrid(e); });
+canvas.addEventListener("pointerleave", () => { mouse = null; });
+canvas.addEventListener("pointerdown", e => { ripples.push({ ...toGrid(e), t: performance.now() / 1000 }); });
+addEventListener("resize", resize);
+resize();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
